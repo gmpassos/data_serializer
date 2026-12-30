@@ -5,10 +5,7 @@ void main() {
   group('BytesEmitter with a description', () {
     test('writeAll accepts any Iterable', () {
       var emitter = BytesEmitter()
-        ..writeAll(
-          [1, 2].map((n) => [n, n]),
-          description: 'pairs',
-        )
+        ..writeAll([1, 2].map((n) => [n, n]), description: 'pairs')
         ..writeAll({
           [3],
         }, description: 'set');
