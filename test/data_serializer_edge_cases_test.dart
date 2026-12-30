@@ -267,12 +267,96 @@ void main() {
       platform.setInt64(data, -42);
       expect(platform.getInt64(data), equals(-42));
 
-      platform.setInt64(data, 1 << 40);
-      expect(platform.getInt64(data), equals(1 << 40));
+      // 2^40 as a literal: `1 << 40` is `0` on the web, where a shift is a
+      // 32-bit operation, and the test wouldn't check a large value there.
+      platform.setInt64(data, 1099511627776);
+      expect(platform.getInt64(data), equals(1099511627776));
+    });
+  });
+
+  group('BytesBuffer.from copyBuffer', () {
+    test('true: does not share the bytes', () {
+      var bytes = Uint8List.fromList([1, 2, 3]);
+
+      BytesBuffer.from(bytes, copyBuffer: true).writeByte(99);
+      bytes.toBytesBuffer(copyBuffer: true).writeByte(99);
+
+      expect(bytes, equals([1, 2, 3]));
+    });
+
+    test('false (default): shares the bytes', () {
+      var bytes = Uint8List.fromList([1, 2, 3]);
+
+      BytesBuffer.from(bytes).writeByte(99);
+
+      expect(bytes, equals([99, 2, 3]));
+    });
+  });
+
+  group('Uint8List.subView', () {
+    test('of a view is relative to the view', () {
+      var bytes = Uint8List.fromList([0, 1, 2, 3, 4, 5]);
+      var view = bytes.subView(2, 3);
+      expect(view, equals([2, 3, 4]));
+
+      expect(view.subView(), equals([2, 3, 4]));
+      expect(view.subView(1), equals([3, 4]));
+      expect(view.subView(1, 1), equals([3]));
+      expect(view.subViewTail(2), equals([3, 4]));
+
+      // It's a view, not a copy:
+      view.subView(1)[0] = 99;
+      expect(bytes, equals([0, 1, 2, 99, 4, 5]));
+    });
+  });
+
+  group('BigInt.toHexUnsigned of a negative number', () {
+    test('is the two\'s complement for more than one byte', () {
+      const expected = {
+        -1: 'FF',
+        -255: '01',
+        -256: 'FF00',
+        -257: 'FEFF',
+        -258: 'FEFE',
+        -65535: '0001',
+        -65536: 'FF0000',
+        -65537: 'FEFFFF',
+      };
+
+      expected.forEach((n, hex) {
+        expect(BigInt.from(n).toHexUnsigned(), equals(hex), reason: '$n');
+      });
+    });
+
+    test('toHex32/toHex64 match the ones of int', () {
+      for (var n in [-1, -128, -256, -257, -65537, -16909060, -2147483648]) {
+        expect(BigInt.from(n).toHex32(), equals(n.toHex32()), reason: '$n');
+        expect(BigInt.from(n).toHex64(), equals(n.toHex64()), reason: '$n');
+      }
     });
   });
 
   group('BitsBuffer', () {
+    test('writeBytes returns the bytes written, aligned or not', () {
+      var bits = BitsBuffer();
+      expect(bits.writeBytes([1, 2, 3]), equals(3));
+      expect(bits.writeBytes([]), equals(0));
+
+      bits.writeBit(true);
+      expect(bits.writeBytes([0xFF, 0x00]), equals(2));
+      bits.writePadding();
+
+      expect(bits.toBytes(), equals([1, 2, 3, 0xFF, 0x80, 0x40]));
+
+      bits.seek(0);
+      expect(List.generate(3, (_) => bits.readByte()), equals([1, 2, 3]));
+      expect(bits.readBit(), equals(1));
+      expect(bits.readByte(), equals(0xFF));
+      expect(bits.readByte(), equals(0x00));
+      expect(bits.isAtPadding(), isTrue);
+      expect(bits.remaining, equals(0));
+    });
+
     test('isAtPadding defaults to the last byte', () {
       var bits = BitsBuffer();
       bits.writeBit(true);
@@ -281,7 +365,12 @@ void main() {
 
       bits.seek(0);
       // Called with no argument, so the default padding position applies.
-      expect(bits.isAtPadding(), isA<bool>());
+      // It's at the last byte, but there are data bits before the padding:
+      expect(bits.isAtPadding(), isFalse);
+      expect(bits.position, equals(0));
+
+      expect(bits.readBits(2), equals(2));
+      expect(bits.isAtPadding(), isTrue);
     });
 
     test('toString reports the unflushed state', () {

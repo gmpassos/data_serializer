@@ -130,19 +130,13 @@ extension BigIntDataExtension on BigInt {
   /// converting the HEX bits to a signed integer, like a [Uint32].
   String toHexUnsigned({int width = 0}) {
     if (isNegative) {
-      var hex = toHex();
-      if (hex.startsWith('-')) {
-        hex = hex.substring(1);
-      }
+      // Two's complement over the bytes needed by the magnitude. It has to be
+      // computed for the whole number: negating each byte separately loses the
+      // borrow between bytes (`-257` resulted in `FFFF` and not in `FEFF`).
+      var bytesLength = (abs().bitLength + 7) ~/ 8;
+      var complement = (BigInt.one << (bytesLength * 8)) + this;
 
-      if (hex.length % 2 != 0) {
-        hex = '0$hex';
-      }
-
-      var bs = hex.decodeHex();
-      var bs2 = Uint8List.fromList(bs.map((e) => 256 - e).toList());
-
-      var hex2 = bs2.toHex();
+      var hex2 = complement.toHex(width: bytesLength * 2);
       if (width > 0) {
         hex2 = hex2.padLeft(width, 'F');
       }
@@ -180,13 +174,21 @@ extension BigIntDataExtension on BigInt {
   /// Converts this [BigInt] to a [Uint8List] of 8 bytes (64 bits).
   Uint8List toUint8List64() => toInt().toUint8List64();
 
+  /// Returns `true` if this number can be encoded as an [Int32]. Used by
+  /// [toBytes] and [writeTo] to choose the encoding.
+  ///
+  /// [bitLength] doesn't count the sign bit, so a signed 32 bits integer has a
+  /// [bitLength] of at most 31. A number with 32 bits would have its sign
+  /// changed (`4294967295` was read back as `-1`).
+  bool get _fitsInt32 => bitLength < 32;
+
   /// Serializes this [BigInt] to bytes ([Uint8List]). The serialized
   /// data is prefixed with the size of the bytes that contains the big-integer.
   ///
   /// - If [bitLength] is `< 32` it will encode as a [Int32].
-  /// - If [bitLength] is `> 32` it will encode using a `LATIN-1` encoded [String].
+  /// - If [bitLength] is `>= 32` it will encode using a `LATIN-1` encoded [String].
   Uint8List toBytes() {
-    if (bitLength > 32) {
+    if (!_fitsInt32) {
       var latin1 = toString().encodeLatin1Bytes();
 
       var bs = Uint8List(4 + latin1.length);
@@ -206,7 +208,7 @@ extension BigIntDataExtension on BigInt {
 
   /// Writes this [BigInt] to [out]. See [toBytes] for encoding description.
   int writeTo(BytesBuffer out) {
-    if (bitLength > 32) {
+    if (!_fitsInt32) {
       var bs = toString().encodeLatin1Bytes();
       assert(bs.isNotEmpty);
 
@@ -507,7 +509,8 @@ extension Uint8ListDataExtension on Uint8List {
   /// A sub `Uint8List` view of region.
   Uint8List subView([int offset = 0, int? length]) {
     length ??= this.length - offset;
-    return buffer.asUint8List(offset, length);
+    // `this` can already be a view, not starting at the beginning of [buffer].
+    return buffer.asUint8List(offsetInBytes + offset, length);
   }
 
   /// A sub `Uint8List` view of the tail.
