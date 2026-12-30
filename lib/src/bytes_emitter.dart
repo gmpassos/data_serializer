@@ -62,7 +62,7 @@ class BytesEmitter {
   /// Writes all [data] to this bytes instance.
   void writeAll(Iterable<List<int>> data, {String? description}) {
     if (description != null) {
-      _data.add(BytesEmitter(data: data, description: description));
+      _data.add(BytesEmitter(data: data.toList(), description: description));
       return;
     }
 
@@ -112,7 +112,7 @@ class BytesEmitter {
   /// Writes all the [bytes] to this bytes instance.
   void writeAllBytes(Iterable<BytesEmitter> bytes, {String? description}) {
     if (description != null) {
-      _data.add(BytesEmitter(data: bytes, description: description));
+      _data.add(BytesEmitter(data: bytes.toList(), description: description));
       return;
     }
 
