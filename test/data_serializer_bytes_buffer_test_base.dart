@@ -553,7 +553,121 @@ void doBytesBufferTests(
     expect(buffer.readString(), equals('abcd'));
   });
 
-  test('writeString/readString', () {
+  test('writeString/readString (empty and multi-byte UTF-8)', () {
+    var buffer = createBsBuff();
+    const strings = ['', 'é', '✓', '😀 end', 'a\u0000b'];
+
+    for (var s in strings) {
+      buffer.writeString(s);
+    }
+
+    buffer.seek(0);
+
+    for (var s in strings) {
+      expect(buffer.readString(), equals(s));
+    }
+    expect(buffer.remaining, equals(0));
+  });
+
+  test('writeBigInt/readBigInt at the Int32 boundaries', () {
+    // A `BigInt` of 32 bits doesn't fit in the `Int32` encoding, since one bit
+    // is needed for the sign: `4294967295` was read back as `-1`.
+    final numbers = [
+      '0',
+      '1',
+      '-1',
+      '2147483647',
+      '-2147483648',
+      '2147483648',
+      '-2147483649',
+      '4294967295',
+      '-4294967295',
+      '4294967296',
+      '-4294967296',
+    ].map(BigInt.parse).toList();
+
+    var buffer = createBsBuff();
+
+    for (var n in numbers) {
+      var start = buffer.position;
+      var written = buffer.writeBigInt(n);
+
+      expect(written, equals(buffer.position - start), reason: '$n');
+      expect(buffer.toBytes(start), equals(n.toBytes()), reason: '$n');
+
+      var entry = n.toBytes().readBigInt();
+      expect(entry.key, equals(written), reason: '$n');
+      expect(entry.value, equals(n));
+    }
+
+    buffer.seek(0);
+
+    for (var n in numbers) {
+      expect(buffer.readBigInt(), equals(n));
+    }
+    expect(buffer.remaining, equals(0));
+  });
+
+  test('readTo/writeFrom past the end of the source', () {
+    // The capacity is larger than the length, so the extra bytes exist
+    // internally, but they were never written.
+    BytesBuffer createSource() => createBsBuff(16)
+      ..writeAll([1, 2, 3])
+      ..seek(1);
+
+    var src = createSource();
+    var dst = createBsBuff();
+
+    expect(() => src.readTo(dst, 3), throwsA(isA<BytesBufferEOF>()));
+    expect(() => dst.writeFrom(src, 3), throwsA(isA<BytesBufferEOF>()));
+
+    expect(src.position, equals(1));
+    expect(src.length, equals(3));
+    expect(dst.length, equals(0));
+
+    expect(src.readTo(dst, 2), equals(2));
+    expect(dst.writeFrom(createSource(), 2), equals(2));
+    expect(dst.toBytes(), equals([2, 3, 2, 3]));
+  });
+
+  test('writeLeb128BlockFrom a partially read source', () {
+    var src = createBsBuff(16)
+      ..writeAll([1, 2, 3])
+      ..seek(1);
+
+    var dst = createBsBuff();
+    expect(dst.writeLeb128BlockFrom(src), equals(1 + 2));
+    expect(dst.toBytes(), equals([2, 2, 3]));
+    expect(src.remaining, equals(0));
+  });
+
+  test('readLeb128BlockTo a truncated block', () {
+    var src = createBsBuff(16)
+      ..writeAll([5, 1, 2])
+      ..seek(0);
+
+    expect(
+      () => src.readLeb128BlockTo(createBsBuff()),
+      throwsA(isA<BytesBufferEOF>()),
+    );
+  });
+
+  test('writeJSON/readJSON with any Unicode character', () {
+    var buffer = createBsBuff();
+
+    const input = {
+      'latin1': 'é ÿ',
+      'other ✓': ['日本語', '😀', r'\u2713 "quoted" \', '\u0100'],
+    };
+
+    buffer.writeJSON(input);
+    buffer.seek(0);
+
+    expect(buffer.readJSON(), equals(input));
+    expect(buffer.remaining, equals(0));
+  });
+
+  test('writeBigInt/readBigInt', () {
     var buffer = createBsBuff();
 
     buffer.writeBigInt(BigInt.from(1234567));

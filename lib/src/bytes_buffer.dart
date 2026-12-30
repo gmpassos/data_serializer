@@ -135,14 +135,24 @@ class BytesBuffer {
     return reader(this);
   }
 
+  /// Matches each UTF-16 code unit that `LATIN-1` can't represent.
+  static final _regexpNonLatin1 = RegExp(r'[^\x00-\xFF]');
+
   /// Encodes [j] as a JSON string and writes it using [writeLeb128String].
   ///
-  /// Returns the number of bytes written.
+  /// Returns the number of bytes of the encoded JSON, not including its length
+  /// prefix.
   ///
   /// Supported values are those accepted by `dart:convert` JSON encoding,
   /// such as [Map], [List], [String], [num], [bool], and `null`.
   int writeJSON(Object? j) {
-    var jsonEncoded = json.encode(j);
+    // [writeLeb128String] uses `LATIN-1`, which throws for any other character.
+    // In JSON those can only be inside a string, where `\uXXXX` is equivalent.
+    // This keeps the format unchanged, readable by any version of [readJSON].
+    var jsonEncoded = json.encode(j).replaceAllMapped(_regexpNonLatin1, (m) {
+      var codeUnit = m[0]!.codeUnitAt(0);
+      return '\\u${codeUnit.toRadixString(16).padLeft(4, '0')}';
+    });
     return writeLeb128String(jsonEncoded);
   }
 

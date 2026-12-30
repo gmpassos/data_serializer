@@ -25,7 +25,7 @@ class BytesUint8ListIO extends BytesIO {
     int? length,
     int? bufferLength,
     bool copyBuffer = false,
-  }) : _bytes = _fromUint8List(bytes, offset, length) {
+  }) : _bytes = _fromUint8List(bytes, offset, length, null, copyBuffer) {
     _length = bufferLength ?? _bytes.length;
     bytesData = ByteDataIntCodec(_bytes.asByteData());
   }
@@ -218,6 +218,10 @@ class BytesUint8ListIO extends BytesIO {
     length ??= remaining;
 
     if (io is BytesUint8ListIO) {
+      // [_bytes] can be larger than [length], so without this check a read past
+      // the end would copy unused bytes instead of failing like [readBytes].
+      checkCanRead(length);
+
       final bytes = _bytes;
       final bytes2 = io._bytes;
 
@@ -245,6 +249,9 @@ class BytesUint8ListIO extends BytesIO {
     length ??= io.remaining;
 
     if (io is BytesUint8ListIO) {
+      // See [readTo].
+      io.checkCanRead(length);
+
       final bytes = _bytes;
       final bytes2 = io._bytes;
 

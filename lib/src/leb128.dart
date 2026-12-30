@@ -278,9 +278,10 @@ extension BytesBufferLeb128Extension on BytesBuffer {
     return readTo(dst, blockSize);
   }
 
-  /// Writes a LEB128 bytes [block] from [src].
+  /// Writes a LEB128 bytes [block] from [src], starting at its current position.
+  /// - [length] defaults to the remaining bytes of [src].
   int writeLeb128BlockFrom(BytesBuffer src, [int? length]) {
-    length ??= src.length;
+    length ??= src.remaining;
     var bsLng = Leb128.encodeUnsigned(length);
     writeAllBytes(bsLng);
     return writeFrom(src, length) + bsLng.length;

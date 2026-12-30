@@ -57,11 +57,10 @@ class BitsBuffer {
     return 1;
   }
 
-  /// Writes a list of bytes.
+  /// Writes a list of bytes. Returns the number of bytes written.
   int writeBytes(List<int> bs) {
     if (_bitsBufferLength == 0) {
-      _bytesBuffer.writeAll(bs);
-      return 1;
+      return _bytesBuffer.writeAll(bs);
     }
 
     final length = bs.length;
