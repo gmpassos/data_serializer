@@ -16,13 +16,18 @@ class BytesEmitter {
 
   /// Creates a new [BytesEmitter].
   /// - [description]: optional description of this bytes instance.
-  /// - [data]: optional initial data. See [add].
+  /// - [data]: optional initial data. It accepts the same types as [add], and
+  ///   also any [Iterable] of `List<int>` or of [BytesEmitter].
   BytesEmitter({this.description, Object? data}) {
     _addImpl(data);
   }
 
   final List<Object> _data = [];
 
+  /// Adds the initial data of the constructor.
+  ///
+  /// The multi-element branches check for [Iterable], not [List], so lazy
+  /// iterables and `Set`s work without being copied to a [List] first.
   void _addImpl(Object? data) {
     if (data == null) return;
 
@@ -30,11 +35,11 @@ class BytesEmitter {
       _data.add(data.asUint8List);
     } else if (data is BytesEmitter) {
       _data.add(data);
-    } else if (data is List<List<int>>) {
+    } else if (data is Iterable<List<int>>) {
       for (var bs in data) {
         _data.addAll(bs.asUint8List);
       }
-    } else if (data is List<BytesEmitter>) {
+    } else if (data is Iterable<BytesEmitter>) {
       _data.addAll(data);
     } else if (data is int) {
       _data.add(data);
@@ -59,10 +64,26 @@ class BytesEmitter {
     }
   }
 
+  /// Joins [chunks] into a single [Uint8List], or returns `null` if there are
+  /// no bytes, since an empty entry would be shown as `[]` by [toString].
+  ///
+  /// Used by [writeAll] when there is a description: [toString] shows such
+  /// chunks as one sequence, so a single entry is equivalent to one entry per
+  /// byte, and much cheaper to build and to [output].
+  static Uint8List? _joinChunks(Iterable<List<int>> chunks) {
+    var builder = BytesBuilder();
+    for (var chunk in chunks) {
+      builder.add(chunk);
+    }
+    return builder.isEmpty ? null : builder.takeBytes();
+  }
+
   /// Writes all [data] to this bytes instance.
   void writeAll(Iterable<List<int>> data, {String? description}) {
     if (description != null) {
-      _data.add(BytesEmitter(data: data.toList(), description: description));
+      _data.add(
+        BytesEmitter(data: _joinChunks(data), description: description),
+      );
       return;
     }
 
@@ -112,7 +133,7 @@ class BytesEmitter {
   /// Writes all the [bytes] to this bytes instance.
   void writeAllBytes(Iterable<BytesEmitter> bytes, {String? description}) {
     if (description != null) {
-      _data.add(BytesEmitter(data: bytes.toList(), description: description));
+      _data.add(BytesEmitter(data: bytes, description: description));
       return;
     }
 
@@ -126,11 +147,7 @@ class BytesEmitter {
     var blockSize = Leb128.encodeUnsigned(block.expandedLength);
     _data.add(BytesEmitter(data: blockSize, description: "Bytes block length"));
 
-    if (description != null) {
-      _data.add(BytesEmitter(data: block, description: description));
-    } else {
-      writeAll(block);
-    }
+    writeAll(block, description: description);
   }
 
   /// Writes a [Leb128] [block] to this bytes instance.
@@ -138,11 +155,7 @@ class BytesEmitter {
     var blockSize = Leb128.encodeUnsigned(block.expandedLength);
     _data.add(BytesEmitter(data: blockSize, description: "Bytes block length"));
 
-    if (description != null) {
-      _data.add(BytesEmitter(data: block, description: description));
-    } else {
-      writeAllBytes(block);
-    }
+    writeAllBytes(block, description: description);
   }
 
   /// The length of bytes to [output].
