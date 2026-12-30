@@ -1,3 +1,54 @@
+## 1.2.4
+
+Correctness fixes. The serialized format is unchanged: data written by previous
+versions is still readable, and previous versions can read data written by this
+one.
+
+- `BytesEmitter`:
+  - `writeAll` and `writeAllBytes`: accept any `Iterable` when a `description`
+    is passed. A lazy iterable or a `Set` was throwing a `StateError`
+    ([#9](https://github.com/gmpassos/data_serializer/pull/9), by
+    [Vermasaiyam](https://github.com/Vermasaiyam)).
+  - Constructor: `data` also accepts any `Iterable` of `List<int>` or of
+    `BytesEmitter`.
+  - `writeAll` and `writeLeb128Block` with a `description`: the chunks are now
+    stored as a single sequence of bytes, and not as one entry per byte, which
+    is much faster. The result of `output` and `toString` is the same.
+
+- `BigInt`:
+  - **Fixed `writeBigInt`, `writeTo` and `toBytes` for numbers of 32 bits**
+    (from 2^31 to 2^32-1, positive or negative). They were encoded as a signed
+    `Int32`, so `4294967295` was read back as `-1`. Values already written this
+    way can't be recovered by reading them again.
+  - Fixed `toHexUnsigned`, `toHex32` and `toHex64` for negative numbers of more
+    than one byte: `-257` resulted in `FFFFFFFF` instead of `FFFFFEFF`.
+
+- `BytesBuffer`:
+  - `BytesBuffer.from` and `toBytesBuffer`: fixed `copyBuffer: true`, which was
+    ignored, so writing to the buffer changed the original bytes.
+  - `readTo` and `writeFrom`: a memory buffer now throws `BytesBufferEOF` when
+    reading past the end of the source, like a file buffer already did. It was
+    copying bytes that were never written.
+  - `writeLeb128BlockFrom`: the default `length` is now the remaining bytes of
+    the source, and not its full length, which was wrong for a source already
+    partially read.
+  - `writeJSON`: fixed for characters outside `LATIN-1`, which were throwing an
+    `ArgumentError`. They are now written as `\uXXXX`.
+
+- `Uint8List` extension:
+  - `subView` and `subViewTail`: fixed when called on a view that doesn't start
+    at the beginning of its buffer.
+
+- `BitsBuffer`:
+  - `writeBytes`: returns the number of bytes written. It was always returning
+    `1` when there were no unflushed bits.
+
+- Tests:
+  - Added tests for all the cases above, running the buffer ones for both
+    memory and file buffers.
+  - Fixed two tests that couldn't fail: `isAtPadding` only checked that the
+    result was a `bool`, and the large `getInt64` value was `0` on the web.
+
 ## 1.2.3
 
 Four correctness fixes. The first affects every platform; the other three are
